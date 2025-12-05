@@ -3,7 +3,9 @@ print("Initializing Fed-X Backend...")
 import uvicorn
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 import subprocess
+from pathlib import Path
 import sys
 import os
 import json
@@ -21,6 +23,7 @@ SERVER_SCRIPT = "server.py"
 CLIENT_A_SCRIPT = "Hospital_A/client_A.py"
 CLIENT_B_SCRIPT = "Hospital_B/client_B.py"
 DEVICE = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+DASHBOARD_PATH = Path(__file__).parent / "index.html" 
 
 app = FastAPI(title="Fed-X API")
 
@@ -38,6 +41,25 @@ training_processes = []
 @app.get("/")
 def health_check():
     return {"status": "online", "system": "Fed-X Orchestrator"}
+
+@app.get("/dashboard", include_in_schema=False)
+async def dashboard_ui():
+    """Serves the main dashboard HTML page."""
+    if not DASHBOARD_PATH.exists():
+        # Fallback to a simple HTML error if the file is missing
+        return HTMLResponse(
+            content="""
+            <body style="background: #1f2937; color: white; padding: 2rem;">
+                <h1>404 Not Found</h1>
+                <p>The <code>index.html</code> dashboard file is missing. 
+                Please ensure it is in the same directory as <code>app.py</code>.</p>
+                <a href="/api/health" style="color: #60a5fa;">Check API Health</a>
+            </body>
+            """,
+            status_code=404
+        )
+    # Correctly use FileResponse to serve the static HTML content
+    return FileResponse(DASHBOARD_PATH, media_type="text/html")
 
 @app.post("/train/start")
 def start_training():
