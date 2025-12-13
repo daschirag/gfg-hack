@@ -416,6 +416,80 @@ async def predict_with_explanation(file: UploadFile = File(...)):
             detail=f"Failed to generate explanation: {str(e)}"
         )
 
+@app.get("/models/versions")
+def list_model_versions():
+    """List all available model versions with metadata"""
+    from server import get_version_history
+    
+    versions = get_version_history()
+    
+    # Load metrics to attach accuracy to each version
+    if os.path.exists(METRICS_FILE) and os.path.getsize(METRICS_FILE) > 0:
+        try:
+            with open(METRICS_FILE, 'r') as f:
+                metrics = json.load(f)
+            
+            # Create a mapping of round -> metrics
+            metrics_map = {m['round']: m for m in metrics}
+            
+            # Attach metrics to versions
+            for v in versions:
+                round_metrics = metrics_map.get(v['version'], {})
+                v['accuracy'] = round_metrics.get('test_accuracy', 0.0)
+                v['privacy_epsilon'] = round_metrics.get('privacy_epsilon', 0.0)
+                v['fairness_score'] = round_metrics.get('fairness_score', 1.0)
+        except:
+            pass
+    
+    return {
+        "total_versions": len(versions),
+        "versions": versions
+    }
+
+
+@app.post("/models/rollback/{version}")
+def rollback_to_version(version: int):
+    """Rollback to a specific model version"""
+    try:
+        version_file = os.path.join("model_versions", f"model_v{version}.pth")
+        
+        if not os.path.exists(version_file):
+            return {"error": f"Version {version} not found"}
+        
+        # Load the versioned checkpoint
+        checkpoint = torch.load(version_file, map_location='cpu')
+        
+        # Save as current global model
+        torch.save(checkpoint['model_state_dict'], MODEL_FILE)
+        
+        print(f"✅ Rolled back to model version {version}")
+        
+        return {
+            "success": True,
+            "message": f"Successfully rolled back to version {version}",
+            "version": version,
+            "timestamp": checkpoint.get('timestamp', 'Unknown')
+        }
+        
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@app.get("/models/download/{version}")
+def download_model_version(version: int):
+    """Download a specific model version"""
+    from fastapi.responses import FileResponse
+    
+    version_file = os.path.join("model_versions", f"model_v{version}.pth")
+    
+    if not os.path.exists(version_file):
+        return {"error": f"Version {version} not found"}
+    
+    return FileResponse(
+        path=version_file,
+        filename=f"federated_model_v{version}.pth",
+        media_type="application/octet-stream"
+    )
 
 @app.on_event("shutdown")
 async def shutdown_event():

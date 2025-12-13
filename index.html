@@ -1,63 +1,171 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fed-X | Secure Medical AI</title>
-    
+
     <!-- React & ReactDOM (Pinned Versions) -->
     <script crossorigin src="https://unpkg.com/react@18.2.0/umd/react.development.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.development.js"></script>
-    
+
     <!-- Prop-Types (Required dependency for Recharts UMD) -->
     <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
-    
+
     <!-- Recharts (Pinned Version known to work in UMD) -->
     <script src="https://unpkg.com/recharts@2.10.3/umd/Recharts.js"></script>
-    
+
     <!-- Babel for JSX -->
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    
+
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    
+
     <!-- Icons -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 
     <style>
-        body { background-color: #0f172a; color: white; font-family: 'Inter', sans-serif; }
-        
+        body {
+            background-color: #0f172a;
+            color: white;
+            font-family: 'Inter', sans-serif;
+        }
+
         /* Network Animation Keyframes */
-        @keyframes flow-server-a { 0% { left: 50%; top: 20%; opacity: 1; } 100% { left: 20%; top: 60%; opacity: 0; } }
-        @keyframes flow-server-b { 0% { left: 50%; top: 20%; opacity: 1; } 100% { left: 80%; top: 60%; opacity: 0; } }
-        @keyframes flow-a-server { 0% { left: 20%; top: 60%; opacity: 1; } 100% { left: 50%; top: 20%; opacity: 0; } }
-        @keyframes flow-b-server { 0% { left: 80%; top: 60%; opacity: 1; } 100% { left: 50%; top: 20%; opacity: 0; } }
+        @keyframes flow-server-a {
+            0% {
+                left: 50%;
+                top: 20%;
+                opacity: 1;
+            }
 
-        .packet { position: absolute; width: 10px; height: 10px; background: #22c55e; border-radius: 50%; box-shadow: 0 0 10px #22c55e; }
-        .packet-down-a { animation: flow-server-a 1.5s infinite linear; }
-        .packet-down-b { animation: flow-server-b 1.5s infinite linear; }
-        .packet-up-a { animation: flow-a-server 1.5s infinite linear; animation-delay: 0.75s; background: #3b82f6; box-shadow: 0 0 10px #3b82f6; }
-        .packet-up-b { animation: flow-b-server 1.5s infinite linear; animation-delay: 0.75s; background: #3b82f6; box-shadow: 0 0 10px #3b82f6; }
+            100% {
+                left: 20%;
+                top: 60%;
+                opacity: 0;
+            }
+        }
 
-        .glass-panel { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
-        
+        @keyframes flow-server-b {
+            0% {
+                left: 50%;
+                top: 20%;
+                opacity: 1;
+            }
+
+            100% {
+                left: 80%;
+                top: 60%;
+                opacity: 0;
+            }
+        }
+
+        @keyframes flow-a-server {
+            0% {
+                left: 20%;
+                top: 60%;
+                opacity: 1;
+            }
+
+            100% {
+                left: 50%;
+                top: 20%;
+                opacity: 0;
+            }
+        }
+
+        @keyframes flow-b-server {
+            0% {
+                left: 80%;
+                top: 60%;
+                opacity: 1;
+            }
+
+            100% {
+                left: 50%;
+                top: 20%;
+                opacity: 0;
+            }
+        }
+
+        .packet {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: #22c55e;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #22c55e;
+        }
+
+        .packet-down-a {
+            animation: flow-server-a 1.5s infinite linear;
+        }
+
+        .packet-down-b {
+            animation: flow-server-b 1.5s infinite linear;
+        }
+
+        .packet-up-a {
+            animation: flow-a-server 1.5s infinite linear;
+            animation-delay: 0.75s;
+            background: #3b82f6;
+            box-shadow: 0 0 10px #3b82f6;
+        }
+
+        .packet-up-b {
+            animation: flow-b-server 1.5s infinite linear;
+            animation-delay: 0.75s;
+            background: #3b82f6;
+            box-shadow: 0 0 10px #3b82f6;
+        }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
         .pulse-ring {
             box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
             animation: pulse-green 2s infinite;
         }
+
         @keyframes pulse-green {
-            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
-            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
-            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+            0% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+            }
+
+            70% {
+                transform: scale(1);
+                box-shadow: 0 0 0 10px rgba(34, 197, 94, 0);
+            }
+
+            100% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+            }
         }
-        
+
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
-        .animation-fade-in { animation: fadeIn 0.5s ease-out; }
+
+        .animation-fade-in {
+            animation: fadeIn 0.5s ease-out;
+        }
     </style>
 </head>
+
 <body>
     <div id="root"></div>
 
@@ -71,7 +179,9 @@
             const [activeTab, setActiveTab] = useState('network');
             const [isTraining, setIsTraining] = useState(false);
             const [metrics, setMetrics] = useState([]);
-            
+            const [versions, setVersions] = useState([]);
+            const [loadingVersions, setLoadingVersions] = useState(false);
+
             // Prediction State
             const [selectedFile, setSelectedFile] = useState(null);
             const [preview, setPreview] = useState(null);
@@ -79,6 +189,38 @@
             const [loadingPred, setLoadingPred] = useState(false);
             const [showExplanation, setShowExplanation] = useState(false);
             const [heatmapUrl, setHeatmapUrl] = useState(null);
+            const fetchVersions = async () => {
+                setLoadingVersions(true);
+                try {
+                    const res = await fetch(`${API_URL}/models/versions`);
+                    const data = await res.json();
+                    if (data.versions) setVersions(data.versions);
+                } catch (e) {
+                    console.error(e);
+                }
+                setLoadingVersions(false);
+            };
+
+            const rollbackToVersion = async (version) => {
+                if (!confirm(`Are you sure you want to rollback to version ${version}?`)) return;
+
+                try {
+                    const res = await fetch(`${API_URL}/models/rollback/${version}`, { method: 'POST' });
+                    const data = await res.json();
+                    if (data.success) {
+                        alert(`Successfully rolled back to version ${version}`);
+                        fetchVersions();
+                    } else {
+                        alert('Rollback failed: ' + (data.error || 'Unknown error'));
+                    }
+                } catch (e) {
+                    alert('Error: ' + e.message);
+                }
+            };
+
+            const downloadVersion = (version) => {
+                window.location.href = `${API_URL}/models/download/${version}`;
+            };
 
             // Load metrics on mount and poll during training
             useEffect(() => {
@@ -92,8 +234,8 @@
                     const res = await fetch(`${API_URL}/metrics`);
                     const data = await res.json();
                     if (data && data.length > 0) setMetrics(data);
-                } catch (e) { 
-                    console.error(e); 
+                } catch (e) {
+                    console.error(e);
                 }
             };
 
@@ -107,6 +249,14 @@
                 setIsTraining(false);
                 await fetch(`${API_URL}/train/stop`, { method: 'POST' });
             };
+
+            // Add this useEffect with the other useEffects
+            useEffect(() => {
+                if (activeTab === 'versions') {
+                    fetchVersions();
+                }
+            }, [activeTab]);
+
 
             const handleFileSelect = (e) => {
                 const file = e.target.files[0];
@@ -132,7 +282,7 @@
             const runDiagnosis = async () => {
                 if (!selectedFile) return;
                 setLoadingPred(true);
-                
+
                 const formData = new FormData();
                 formData.append('file', selectedFile);
 
@@ -142,11 +292,11 @@
                         body: formData
                     });
                     const data = await res.json();
-                    
+
                     console.log('API Response:', data);
-                    
+
                     setPrediction(data);
-                    
+
                     if (data.heatmap_url) {
                         setHeatmapUrl(`${API_URL}${data.heatmap_url}?t=${Date.now()}`);
                     }
@@ -171,19 +321,27 @@
                             </div>
                         </div>
                         <div className="flex bg-slate-800 rounded-lg p-1">
-                            <button 
+                            <button
                                 onClick={() => setActiveTab('network')}
                                 className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'network' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
                             >
                                 <i className="fa-solid fa-network-wired mr-2"></i>Network Ops
                             </button>
-                            <button 
+                            <button
                                 onClick={() => setActiveTab('doctor')}
                                 className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'doctor' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
                             >
                                 <i className="fa-solid fa-user-doctor mr-2"></i>Diagnostics Lab
                             </button>
+                            <button
+                                onClick={() => setActiveTab('versions')}
+                                className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'versions' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
+                            >
+                                <i className="fa-solid fa-code-branch mr-2"></i>Model Versions
+                            </button>
+
                         </div>
+
                     </nav>
 
                     {/* Main Content */}
@@ -196,7 +354,7 @@
 
                         {activeTab === 'network' ? (
                             <div className="max-w-7xl mx-auto space-y-6 relative z-10">
-                                
+
                                 {/* Training Statistics Banner */}
                                 {metrics.length > 0 && (
                                     <div className="glass-panel rounded-2xl p-4 animation-fade-in">
@@ -209,11 +367,11 @@
                                                 <div>
                                                     <div className="text-xs text-slate-400">Progress</div>
                                                     <div className="text-lg font-bold text-white">
-                                                        {metrics[metrics.length-1].progress_percentage?.toFixed(0) || 0}%
+                                                        {metrics[metrics.length - 1].progress_percentage?.toFixed(0) || 0}%
                                                     </div>
                                                 </div>
                                             </div>
-                                            
+
                                             {/* Elapsed Time */}
                                             <div className="flex items-center gap-3">
                                                 <div className="w-12 h-12 rounded-full bg-purple-900/50 flex items-center justify-center">
@@ -222,11 +380,11 @@
                                                 <div>
                                                     <div className="text-xs text-slate-400">Elapsed</div>
                                                     <div className="text-lg font-bold text-white">
-                                                        {metrics[metrics.length-1].elapsed_minutes?.toFixed(1) || 0}m
+                                                        {metrics[metrics.length - 1].elapsed_minutes?.toFixed(1) || 0}m
                                                     </div>
                                                 </div>
                                             </div>
-                                            
+
                                             {/* ETA */}
                                             <div className="flex items-center gap-3">
                                                 <div className="w-12 h-12 rounded-full bg-green-900/50 flex items-center justify-center">
@@ -235,11 +393,11 @@
                                                 <div>
                                                     <div className="text-xs text-slate-400">ETA</div>
                                                     <div className="text-lg font-bold text-white">
-                                                        {metrics[metrics.length-1].eta_minutes?.toFixed(1) || 0}m
+                                                        {metrics[metrics.length - 1].eta_minutes?.toFixed(1) || 0}m
                                                     </div>
                                                 </div>
                                             </div>
-                                            
+
                                             {/* Training Speed */}
                                             <div className="flex items-center gap-3">
                                                 <div className="w-12 h-12 rounded-full bg-orange-900/50 flex items-center justify-center">
@@ -248,12 +406,12 @@
                                                 <div>
                                                     <div className="text-xs text-slate-400">Speed</div>
                                                     <div className="text-lg font-bold text-white">
-                                                        {metrics[metrics.length-1].training_speed?.toFixed(2) || 0}
+                                                        {metrics[metrics.length - 1].training_speed?.toFixed(2) || 0}
                                                     </div>
                                                     <div className="text-xs text-slate-500">rounds/min</div>
                                                 </div>
                                             </div>
-                                            
+
                                             {/* Current Round */}
                                             <div className="flex items-center gap-3">
                                                 <div className="w-12 h-12 rounded-full bg-cyan-900/50 flex items-center justify-center">
@@ -267,13 +425,13 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        
+
                                         {/* Progress Bar */}
                                         <div className="mt-4">
                                             <div className="h-2 bg-slate-700 rounded-full overflow-hidden">
-                                                <div 
+                                                <div
                                                     className="h-full bg-gradient-to-r from-blue-500 to-purple-500 transition-all duration-500"
-                                                    style={{width: `${metrics[metrics.length-1].progress_percentage || 0}%`}}
+                                                    style={{ width: `${metrics[metrics.length - 1].progress_percentage || 0}%` }}
                                                 ></div>
                                             </div>
                                         </div>
@@ -290,7 +448,7 @@
                                                 Real-Time Network Topology
                                             </h2>
                                             <div className="text-xs text-slate-400 font-mono">
-                                                ENCRYPTION: AES-256 <span className="mx-2">|</span> PRIVACY: ε={metrics.length > 0 && metrics[metrics.length-1].privacy_epsilon ? metrics[metrics.length-1].privacy_epsilon.toFixed(1) : '4.2'}
+                                                ENCRYPTION: AES-256 <span className="mx-2">|</span> PRIVACY: ε={metrics.length > 0 && metrics[metrics.length - 1].privacy_epsilon ? metrics[metrics.length - 1].privacy_epsilon.toFixed(1) : '4.2'}
                                             </div>
                                         </div>
 
@@ -359,7 +517,7 @@
                                                 <div>
                                                     <h3 className="text-sm uppercase text-slate-400 font-bold">Global Accuracy</h3>
                                                     <div className="text-3xl font-mono font-bold text-white mt-1">
-                                                        {metrics.length > 0 ? (metrics[metrics.length-1].accuracy * 100).toFixed(2) : "0.00"}%
+                                                        {metrics.length > 0 ? (metrics[metrics.length - 1].accuracy * 100).toFixed(2) : "0.00"}%
                                                     </div>
                                                 </div>
                                                 <div className="text-right">
@@ -367,20 +525,20 @@
                                                     <div className="text-xl font-bold text-blue-400">{metrics.length} / 25</div>
                                                 </div>
                                             </div>
-                                            
+
                                             <div className="flex-1 w-full h-40">
                                                 <ResponsiveContainer width="100%" height="100%">
                                                     <AreaChart data={metrics}>
                                                         <defs>
                                                             <linearGradient id="colorAcc" x1="0" y1="0" x2="0" y2="1">
-                                                                <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.5}/>
-                                                                <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                                                                <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.5} />
+                                                                <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                                                             </linearGradient>
                                                         </defs>
                                                         <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
                                                         <XAxis dataKey="round" stroke="#94a3b8" />
                                                         <YAxis domain={[0, 1]} stroke="#94a3b8" />
-                                                        <Tooltip contentStyle={{backgroundColor: '#1e293b', border: 'none', borderRadius: '8px'}} />
+                                                        <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '8px' }} />
                                                         <Area type="monotone" dataKey="accuracy" stroke="#3b82f6" fillOpacity={1} fill="url(#colorAcc)" />
                                                     </AreaChart>
                                                 </ResponsiveContainer>
@@ -397,45 +555,43 @@
                                             <i className="fa-solid fa-shield-halved text-purple-400 text-xl"></i>
                                             <h3 className="text-sm uppercase text-slate-400 font-bold">Privacy Budget Tracker</h3>
                                         </div>
-                                        
-                                        {metrics.length > 0 && metrics[metrics.length-1].privacy_epsilon ? (
+
+                                        {metrics.length > 0 && metrics[metrics.length - 1].privacy_epsilon ? (
                                             <div className="space-y-4">
                                                 <div className="bg-slate-800/50 rounded-lg p-4">
                                                     <div className="flex justify-between items-center mb-2">
                                                         <span className="text-slate-400 text-sm">Privacy Budget (ε)</span>
-                                                        <span className={`px-2 py-1 rounded text-xs font-bold ${
-                                                            metrics[metrics.length-1].privacy_risk === 'LOW' ? 'bg-green-900/50 text-green-400' :
-                                                            metrics[metrics.length-1].privacy_risk === 'MEDIUM' ? 'bg-yellow-900/50 text-yellow-400' :
-                                                            'bg-red-900/50 text-red-400'
-                                                        }`}>
-                                                            {metrics[metrics.length-1].privacy_risk} RISK
+                                                        <span className={`px-2 py-1 rounded text-xs font-bold ${metrics[metrics.length - 1].privacy_risk === 'LOW' ? 'bg-green-900/50 text-green-400' :
+                                                            metrics[metrics.length - 1].privacy_risk === 'MEDIUM' ? 'bg-yellow-900/50 text-yellow-400' :
+                                                                'bg-red-900/50 text-red-400'
+                                                            }`}>
+                                                            {metrics[metrics.length - 1].privacy_risk} RISK
                                                         </span>
                                                     </div>
                                                     <div className="text-3xl font-mono font-bold text-purple-400">
-                                                        ε = {metrics[metrics.length-1].privacy_epsilon.toFixed(2)}
+                                                        ε = {metrics[metrics.length - 1].privacy_epsilon.toFixed(2)}
                                                     </div>
                                                     <div className="text-xs text-slate-500 mt-1">
-                                                        δ = {metrics[metrics.length-1].privacy_delta.toExponential(1)}
+                                                        δ = {metrics[metrics.length - 1].privacy_delta.toExponential(1)}
                                                     </div>
                                                 </div>
-                                                
+
                                                 <div className="space-y-2">
                                                     <div className="flex justify-between text-xs text-slate-400">
                                                         <span>Privacy Consumed</span>
-                                                        <span>{Math.min(100, (metrics[metrics.length-1].privacy_epsilon / 10) * 100).toFixed(0)}%</span>
+                                                        <span>{Math.min(100, (metrics[metrics.length - 1].privacy_epsilon / 10) * 100).toFixed(0)}%</span>
                                                     </div>
                                                     <div className="h-3 bg-slate-700 rounded-full overflow-hidden">
-                                                        <div 
-                                                            className={`h-full transition-all duration-500 ${
-                                                                metrics[metrics.length-1].privacy_risk === 'LOW' ? 'bg-green-500' :
-                                                                metrics[metrics.length-1].privacy_risk === 'MEDIUM' ? 'bg-yellow-500' :
-                                                                'bg-red-500'
-                                                            }`}
-                                                            style={{width: `${Math.min(100, (metrics[metrics.length-1].privacy_epsilon / 10) * 100)}%`}}
+                                                        <div
+                                                            className={`h-full transition-all duration-500 ${metrics[metrics.length - 1].privacy_risk === 'LOW' ? 'bg-green-500' :
+                                                                metrics[metrics.length - 1].privacy_risk === 'MEDIUM' ? 'bg-yellow-500' :
+                                                                    'bg-red-500'
+                                                                }`}
+                                                            style={{ width: `${Math.min(100, (metrics[metrics.length - 1].privacy_epsilon / 10) * 100)}%` }}
                                                         ></div>
                                                     </div>
                                                 </div>
-                                                
+
                                                 <p className="text-xs text-slate-400 italic">
                                                     🔒 Lower ε = stronger privacy. Differential privacy protects individual patient data.
                                                 </p>
@@ -454,8 +610,8 @@
                                             <i className="fa-solid fa-scale-balanced text-green-400 text-xl"></i>
                                             <h3 className="text-sm uppercase text-slate-400 font-bold">Fairness & Bias Analysis</h3>
                                         </div>
-                                        
-                                        {metrics.length > 0 && metrics[metrics.length-1].fairness_score !== undefined ? (
+
+                                        {metrics.length > 0 && metrics[metrics.length - 1].fairness_score !== undefined ? (
                                             <div className="space-y-4">
                                                 <div className="grid grid-cols-3 gap-3">
                                                     {/* Hospital A Performance */}
@@ -465,10 +621,10 @@
                                                             <span className="text-xs text-slate-400">Hospital A</span>
                                                         </div>
                                                         <div className="text-xl font-bold text-blue-400">
-                                                            {(metrics[metrics.length-1].hospital_a_accuracy * 100).toFixed(1)}%
+                                                            {(metrics[metrics.length - 1].hospital_a_accuracy * 100).toFixed(1)}%
                                                         </div>
                                                     </div>
-                                                    
+
                                                     {/* Hospital B Performance */}
                                                     <div className="bg-slate-800/50 rounded-lg p-3">
                                                         <div className="flex items-center gap-1 mb-1">
@@ -476,33 +632,32 @@
                                                             <span className="text-xs text-slate-400">Hospital B</span>
                                                         </div>
                                                         <div className="text-xl font-bold text-purple-400">
-                                                            {(metrics[metrics.length-1].hospital_b_accuracy * 100).toFixed(1)}%
+                                                            {(metrics[metrics.length - 1].hospital_b_accuracy * 100).toFixed(1)}%
                                                         </div>
                                                     </div>
-                                                    
+
                                                     {/* Fairness Score */}
                                                     <div className="bg-slate-800/50 rounded-lg p-3">
                                                         <div className="flex items-center gap-1 mb-1">
                                                             <i className="fa-solid fa-balance-scale text-green-400 text-xs"></i>
                                                             <span className="text-xs text-slate-400">Fairness</span>
                                                         </div>
-                                                        <div className={`text-xl font-bold ${
-                                                            metrics[metrics.length-1].fairness_score > 0.95 ? 'text-green-400' :
-                                                            metrics[metrics.length-1].fairness_score > 0.90 ? 'text-yellow-400' :
-                                                            'text-red-400'
-                                                        }`}>
-                                                            {(metrics[metrics.length-1].fairness_score * 100).toFixed(1)}%
+                                                        <div className={`text-xl font-bold ${metrics[metrics.length - 1].fairness_score > 0.95 ? 'text-green-400' :
+                                                            metrics[metrics.length - 1].fairness_score > 0.90 ? 'text-yellow-400' :
+                                                                'text-red-400'
+                                                            }`}>
+                                                            {(metrics[metrics.length - 1].fairness_score * 100).toFixed(1)}%
                                                         </div>
                                                     </div>
                                                 </div>
-                                                
+
                                                 <div className="bg-slate-800/30 rounded-lg p-3 border-l-4 border-green-500">
                                                     <p className="text-xs text-slate-400">
                                                         <i className="fa-solid fa-info-circle mr-1"></i>
-                                                        <strong>Fairness Score:</strong> Measures equal performance across hospitals. 
-                                                        Gap: {(metrics[metrics.length-1].fairness_gap * 100).toFixed(2)}%
-                                                        {metrics[metrics.length-1].fairness_score > 0.95 ? 
-                                                            " ✅ No significant bias detected." : 
+                                                        <strong>Fairness Score:</strong> Measures equal performance across hospitals.
+                                                        Gap: {(metrics[metrics.length - 1].fairness_gap * 100).toFixed(2)}%
+                                                        {metrics[metrics.length - 1].fairness_score > 0.95 ?
+                                                            " ✅ No significant bias detected." :
                                                             " ⚠️ Performance gap detected."}
                                                     </p>
                                                 </div>
@@ -516,19 +671,19 @@
                                     </div>
                                 </div>
                             </div>
-                        ) : (
+                        ) : activeTab === 'doctor' ? (
                             <div className="max-w-6xl mx-auto glass-panel rounded-2xl p-8 relative z-10">
                                 <h2 className="text-2xl font-bold mb-6 flex items-center gap-3">
                                     <i className="fa-solid fa-microscope text-blue-400"></i> AI Diagnostics Lab
                                 </h2>
-                                
+
                                 <div className="grid grid-cols-2 gap-8">
                                     {/* Upload Section */}
                                     <div className="border-2 border-dashed border-slate-600 rounded-xl p-8 text-center hover:border-blue-500 transition-colors bg-slate-800/50">
-                                        <input 
-                                            type="file" 
-                                            id="fileInput" 
-                                            className="hidden" 
+                                        <input
+                                            type="file"
+                                            id="fileInput"
+                                            className="hidden"
                                             accept="image/*"
                                             onChange={handleFileSelect}
                                         />
@@ -559,14 +714,14 @@
                                             <div className="space-y-6">
                                                 {!prediction ? (
                                                     <>
-                                                        <button 
+                                                        <button
                                                             onClick={runDiagnosis}
                                                             disabled={loadingPred}
                                                             className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white font-bold py-3 rounded-lg transition-all"
                                                         >
                                                             {loadingPred ? <i className="fa-solid fa-circle-notch fa-spin"></i> : "RUN ANALYSIS"}
                                                         </button>
-                                                        <button 
+                                                        <button
                                                             onClick={resetUpload}
                                                             className="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 rounded-lg transition-all"
                                                         >
@@ -595,20 +750,20 @@
                                                                     <span>Pneumonia</span>
                                                                 </div>
                                                                 <div className="h-4 bg-slate-700 rounded-full overflow-hidden flex relative">
-                                                                    <div 
+                                                                    <div
                                                                         className="h-full bg-green-500 transition-all duration-1000"
-                                                                        style={{width: `${prediction.probabilities.normal}%`}}
+                                                                        style={{ width: `${prediction.probabilities.normal}%` }}
                                                                     ></div>
-                                                                    <div 
+                                                                    <div
                                                                         className="h-full bg-red-500 transition-all duration-1000"
-                                                                        style={{width: `${prediction.probabilities.pneumonia}%`}}
+                                                                        style={{ width: `${prediction.probabilities.pneumonia}%` }}
                                                                     ></div>
                                                                 </div>
                                                             </div>
                                                         </div>
-                                                        
+
                                                         {heatmapUrl && (
-                                                            <button 
+                                                            <button
                                                                 onClick={() => setShowExplanation(!showExplanation)}
                                                                 className="w-full bg-purple-600 hover:bg-purple-500 text-white font-bold py-3 rounded-lg transition-all flex items-center justify-center gap-2"
                                                             >
@@ -616,8 +771,8 @@
                                                                 {showExplanation ? 'HIDE' : 'SHOW'} AI EXPLANATION
                                                             </button>
                                                         )}
-                                                        
-                                                        <button 
+
+                                                        <button
                                                             onClick={resetUpload}
                                                             className="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-lg transition-all flex items-center justify-center gap-2"
                                                         >
@@ -629,7 +784,7 @@
                                         )}
                                     </div>
                                 </div>
-                                
+
                                 {showExplanation && heatmapUrl && (
                                     <div className="mt-8 glass-panel rounded-xl p-6 animation-fade-in">
                                         <div className="flex items-center gap-3 mb-4">
@@ -637,19 +792,109 @@
                                             <h3 className="text-lg font-bold">Explainable AI (Grad-CAM Heatmap)</h3>
                                         </div>
                                         <p className="text-sm text-slate-400 mb-4">
-                                            Red/yellow areas show where the AI model focused to make its decision. 
+                                            Red/yellow areas show where the AI model focused to make its decision.
                                             Hotter colors indicate higher importance.
                                         </p>
                                         <div className="flex justify-center">
-                                            <img 
-                                                src={heatmapUrl} 
-                                                alt="Grad-CAM Heatmap" 
+                                            <img
+                                                src={heatmapUrl}
+                                                alt="Grad-CAM Heatmap"
                                                 className="max-w-md rounded-lg shadow-2xl border-2 border-orange-500/30"
                                             />
                                         </div>
                                     </div>
                                 )}
                             </div>
+                        ) : (
+                            <div className="max-w-6xl mx-auto relative z-10">
+                                <div className="glass-panel rounded-2xl p-8">
+                                    <div className="flex justify-between items-center mb-6">
+                                        <div>
+                                            <h2 className="text-2xl font-bold flex items-center gap-3">
+                                                <i className="fa-solid fa-code-branch text-purple-400"></i> Model Version Control
+                                            </h2>
+                                            <p className="text-sm text-slate-400 mt-1">Manage, compare, and rollback model versions</p>
+                                        </div>
+                                        <button
+                                            onClick={fetchVersions}
+                                            disabled={loadingVersions}
+                                            className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg transition-all flex items-center gap-2"
+                                        >
+                                            <i className={`fa-solid fa-sync ${loadingVersions ? 'fa-spin' : ''}`}></i>
+                                            Refresh
+                                        </button>
+                                    </div>
+
+                                    {versions.length === 0 ? (
+                                        <div className="text-center py-16 text-slate-500">
+                                            <i className="fa-solid fa-box-open text-5xl mb-4"></i>
+                                            <p className="text-lg">No model versions available yet</p>
+                                            <p className="text-sm mt-2">Start training to create version checkpoints</p>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-3">
+                                            {versions.map((v) => (
+                                                <div key={v.version} className="bg-slate-800/50 rounded-xl p-4 border border-slate-700 hover:border-blue-500 transition-all">
+                                                    <div className="flex items-center justify-between">
+                                                        <div className="flex items-center gap-4">
+                                                            <div className="w-12 h-12 bg-blue-900/50 rounded-lg flex items-center justify-center">
+                                                                <span className="text-xl font-bold text-blue-400">v{v.version}</span>
+                                                            </div>
+                                                            <div>
+                                                                <h3 className="font-semibold text-white">Model Version {v.version}</h3>
+                                                                <p className="text-xs text-slate-400">Round {v.version} • {new Date(v.timestamp).toLocaleString()}</p>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="flex items-center gap-6">
+                                                            {/* Metrics */}
+                                                            <div className="flex gap-4 text-sm">
+                                                                <div className="text-center">
+                                                                    <div className="text-xs text-slate-400">Accuracy</div>
+                                                                    <div className="font-bold text-green-400">{(v.accuracy * 100).toFixed(1)}%</div>
+                                                                </div>
+                                                                <div className="text-center">
+                                                                    <div className="text-xs text-slate-400">Privacy ε</div>
+                                                                    <div className="font-bold text-purple-400">{v.privacy_epsilon.toFixed(2)}</div>
+                                                                </div>
+                                                                <div className="text-center">
+                                                                    <div className="text-xs text-slate-400">Fairness</div>
+                                                                    <div className="font-bold text-blue-400">{(v.fairness_score * 100).toFixed(1)}%</div>
+                                                                </div>
+                                                                <div className="text-center">
+                                                                    <div className="text-xs text-slate-400">Size</div>
+                                                                    <div className="font-bold text-slate-300">{v.size_mb} MB</div>
+                                                                </div>
+                                                            </div>
+
+                                                            {/* Actions */}
+                                                            <div className="flex gap-2">
+                                                                <button
+                                                                    onClick={() => rollbackToVersion(v.version)}
+                                                                    className="bg-yellow-600 hover:bg-yellow-500 text-white px-3 py-2 rounded-lg text-sm transition-all flex items-center gap-2"
+                                                                    title="Rollback to this version"
+                                                                >
+                                                                    <i className="fa-solid fa-rotate-left"></i>
+                                                                    Rollback
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => downloadVersion(v.version)}
+                                                                    className="bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded-lg text-sm transition-all flex items-center gap-2"
+                                                                    title="Download this version"
+                                                                >
+                                                                    <i className="fa-solid fa-download"></i>
+                                                                    Download
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
                         )}
                     </main>
                 </div>
@@ -660,4 +905,5 @@
         root.render(<App />);
     </script>
 </body>
+
 </html>

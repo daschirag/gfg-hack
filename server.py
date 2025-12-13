@@ -8,6 +8,11 @@ import json
 import os
 import time
 from datetime import datetime
+import shutil
+
+# Model versioning configuration
+MODELS_DIR = "model_versions"
+MAX_VERSIONS_TO_KEEP = 10  # Keep last 10 versions
 
 
 # --- Configuration ---
@@ -127,10 +132,13 @@ def save_metrics_realtime(round_num: int, metrics: Dict):
 # --- 4. Save Model After Each Round ---
 def save_model_checkpoint(parameters: fl.common.Parameters, round_num: int):
     """
-    Save the aggregated model parameters after each round.
-    This ensures we always have the latest trained model.
+    Save the aggregated model parameters after each round with versioning.
+    Maintains version history and metadata for rollback capability.
     """
     try:
+        # Create versions directory if it doesn't exist
+        os.makedirs(MODELS_DIR, exist_ok=True)
+        
         # Create fresh model
         model = get_model()
         model = ModuleValidator.fix(model)
@@ -145,15 +153,78 @@ def save_model_checkpoint(parameters: fl.common.Parameters, round_num: int):
         # Load parameters into model
         model.load_state_dict(state_dict, strict=True)
         
-        # Save to disk (overwrites previous checkpoint)
+        # Save versioned model
+        version_file = os.path.join(MODELS_DIR, f"model_v{round_num}.pth")
+        torch.save({
+            'round': round_num,
+            'model_state_dict': model.state_dict(),
+            'timestamp': datetime.now().isoformat()
+        }, version_file)
+        
+        # Save as current global model (for predictions)
         torch.save(model.state_dict(), MODEL_FILE)
         
-        size_mb = os.path.getsize(MODEL_FILE) / 1024 / 1024
-        print(f"✅ Model checkpoint saved: Round {round_num} ({size_mb:.2f} MB)")
+        size_mb = os.path.getsize(version_file) / 1024 / 1024
+        print(f"✅ Model v{round_num} saved: {size_mb:.2f} MB")
+        
+        # Clean up old versions (keep last MAX_VERSIONS_TO_KEEP)
+        cleanup_old_versions()
         
     except Exception as e:
         print(f"⚠️  Failed to save model checkpoint (Round {round_num}): {e}")
 
+
+def cleanup_old_versions():
+    """Keep only the latest N model versions to save disk space"""
+    try:
+        if not os.path.exists(MODELS_DIR):
+            return
+        
+        # Get all version files
+        version_files = [f for f in os.listdir(MODELS_DIR) if f.startswith('model_v') and f.endswith('.pth')]
+        
+        if len(version_files) <= MAX_VERSIONS_TO_KEEP:
+            return
+        
+        # Sort by version number
+        version_files.sort(key=lambda x: int(x.split('_v')[1].split('.')[0]))
+        
+        # Delete oldest versions
+        files_to_delete = version_files[:-MAX_VERSIONS_TO_KEEP]
+        for f in files_to_delete:
+            os.remove(os.path.join(MODELS_DIR, f))
+            print(f"🗑️  Cleaned up old version: {f}")
+            
+    except Exception as e:
+        print(f"⚠️  Failed to cleanup old versions: {e}")
+
+
+def get_version_history():
+    """Get list of all saved model versions with metadata"""
+    if not os.path.exists(MODELS_DIR):
+        return []
+    
+    versions = []
+    version_files = [f for f in os.listdir(MODELS_DIR) if f.startswith('model_v') and f.endswith('.pth')]
+    
+    for filename in sorted(version_files, key=lambda x: int(x.split('_v')[1].split('.')[0]), reverse=True):
+        filepath = os.path.join(MODELS_DIR, filename)
+        try:
+            checkpoint = torch.load(filepath, map_location='cpu')
+            round_num = checkpoint.get('round', 0)
+            timestamp = checkpoint.get('timestamp', 'Unknown')
+            size_mb = os.path.getsize(filepath) / 1024 / 1024
+            
+            versions.append({
+                'version': round_num,
+                'filename': filename,
+                'timestamp': timestamp,
+                'size_mb': round(size_mb, 2)
+            })
+        except:
+            continue
+    
+    return versions
 
 # --- 5. Custom Aggregation Function ---
 def aggregate_metrics_fn(metrics: List[Tuple[int, Dict]]) -> Dict:
@@ -307,6 +378,13 @@ if __name__ == "__main__":
     if os.path.exists(MODEL_FILE):
         os.remove(MODEL_FILE)
         print(f"🧹 Deleted old model file: {MODEL_FILE}")
+    
+    # Clean up version history (optional - comment out to keep history)
+    if os.path.exists(MODELS_DIR):
+        shutil.rmtree(MODELS_DIR)
+        print(f"🧹 Deleted model version history: {MODELS_DIR}")
+    
+   
     
     print("\n" + "="*70)
     print("🚀 INITIALIZING FEDERATED LEARNING SERVER")
