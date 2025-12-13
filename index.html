@@ -222,11 +222,39 @@
                 window.location.href = `${API_URL}/models/download/${version}`;
             };
 
-            // Load metrics on mount and poll during training
+            // WebSocket Connection for Real-time Updates
             useEffect(() => {
+                let ws;
+                const connectWs = () => {
+                    const wsHost = window.location.hostname === 'localhost' ? 'localhost' : window.location.hostname;
+                    ws = new WebSocket(`ws://${wsHost}:8081/ws`);
+
+                    ws.onopen = () => {
+                        console.log("✅ Connected to Real-time WebSocket");
+                    };
+
+                    ws.onmessage = (event) => {
+                        try {
+                            const data = JSON.parse(event.data);
+                            if (data.is_training !== undefined) setIsTraining(data.is_training);
+                            if (data.metrics) setMetrics(data.metrics);
+                        } catch (e) {
+                            console.error("Error parsing WS message:", e);
+                        }
+                    };
+
+                    ws.onclose = () => {
+                        console.log("⚠️ WebSocket disconnected, retrying in 3s...");
+                        setTimeout(connectWs, 3000);
+                    };
+                };
+
+                connectWs();
                 fetchMetrics();
-                const interval = setInterval(fetchMetrics, 2000);
-                return () => clearInterval(interval);
+
+                return () => {
+                    if (ws) ws.close();
+                };
             }, []);
 
             const fetchMetrics = async () => {
@@ -250,7 +278,6 @@
                 await fetch(`${API_URL}/train/stop`, { method: 'POST' });
             };
 
-            // Add this useEffect with the other useEffects
             useEffect(() => {
                 if (activeTab === 'versions') {
                     fetchVersions();
@@ -293,8 +320,6 @@
                     });
                     const data = await res.json();
 
-                    console.log('API Response:', data);
-
                     setPrediction(data);
 
                     if (data.heatmap_url) {
@@ -318,6 +343,15 @@
                             <div>
                                 <h1 className="text-xl font-bold tracking-wider">FED-X <span className="text-blue-400">MEDICAL</span></h1>
                                 <p className="text-xs text-slate-400">Secure Distributed Orchestrator</p>
+                            </div>
+
+                            {/* Status Badge */}
+                            <div className={`ml-4 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-2 border transition-all ${isTraining
+                                    ? 'bg-green-900/30 text-green-400 border-green-500/50 shadow-[0_0_10px_rgba(34,197,94,0.3)]'
+                                    : 'bg-slate-800 text-slate-500 border-slate-700'
+                                }`}>
+                                <div className={`w-2 h-2 rounded-full ${isTraining ? 'bg-green-500 animate-pulse' : 'bg-slate-500'}`}></div>
+                                {isTraining ? 'TRAINING IN PROGRESS' : 'SYSTEM IDLE'}
                             </div>
                         </div>
                         <div className="flex bg-slate-800 rounded-lg p-1">
@@ -587,10 +621,10 @@
                                                     <div className="h-3 bg-slate-700 rounded-full overflow-hidden">
                                                         <div
                                                             className={`h-full transition-all duration-500 ${metrics[metrics.length - 1].privacy_risk === 'LOW'
-                                                                    ? 'bg-green-500'
-                                                                    : metrics[metrics.length - 1].privacy_risk === 'MEDIUM'
-                                                                        ? 'bg-yellow-500'
-                                                                        : 'bg-red-500'
+                                                                ? 'bg-green-500'
+                                                                : metrics[metrics.length - 1].privacy_risk === 'MEDIUM'
+                                                                    ? 'bg-yellow-500'
+                                                                    : 'bg-red-500'
                                                                 }`}
                                                             style={{
                                                                 width: `${Math.min(

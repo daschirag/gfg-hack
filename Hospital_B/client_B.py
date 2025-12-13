@@ -116,13 +116,16 @@ def train(net, trainloader, optimizer, epochs: int):
     """Train with Differential Privacy."""
     net.train()
     for epoch in range(epochs):
-        for inputs, labels in trainloader:
+        for i, (inputs, labels) in enumerate(trainloader):
             inputs, labels = inputs.to(DEVICE), labels.to(DEVICE)
             optimizer.zero_grad()
             outputs = net(inputs)
             loss = criterion(outputs, labels)
             loss.backward()
             optimizer.step()
+            
+            if i % 10 == 0:
+                print(f"   [Client B] Epoch {epoch+1}/{epochs}, Batch {i}/{len(trainloader)}, Loss: {loss.item():.4f}")
     
     # Calculate actual privacy spent
     epsilon = privacy_engine.get_epsilon(delta=TARGET_DELTA)

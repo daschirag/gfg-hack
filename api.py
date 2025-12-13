@@ -1,7 +1,7 @@
 print("Initializing Fed-X Backend...") 
 
 import uvicorn
-from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi import FastAPI, File, UploadFile, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -10,6 +10,8 @@ from pathlib import Path
 import sys
 import os
 import json
+import asyncio
+from typing import List
 import torch
 import torch.nn.functional as F
 from torchvision import transforms
@@ -46,6 +48,64 @@ app.add_middleware(
 )
 
 training_processes = []
+
+# --- WebSocket Connection Manager ---
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: List[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.append(websocket)
+
+    def disconnect(self, websocket: WebSocket):
+        self.active_connections.remove(websocket)
+
+    async def broadcast(self, message: dict):
+        for connection in self.active_connections:
+            try:
+                await connection.send_json(message)
+            except:
+                pass
+
+manager = ConnectionManager()
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    await manager.connect(websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)
+
+async def broadcast_state():
+    """Background task to broadcast training state and metrics"""
+    while True:
+        # Check training status
+        active_processes = [p for p in training_processes if p.poll() is None]
+        is_training = len(active_processes) > 0
+        
+        # Get metrics
+        metrics = []
+        if os.path.exists(METRICS_FILE) and os.path.getsize(METRICS_FILE) > 0:
+            try:
+                with open(METRICS_FILE, 'r') as f:
+                    metrics = json.load(f)
+            except:
+                pass
+        
+        await manager.broadcast({
+            "is_training": is_training,
+            "metrics": metrics,
+            "active_processes": len(active_processes)
+        })
+        
+        await asyncio.sleep(1)
+
+@app.on_event("startup")
+async def startup_event():
+    asyncio.create_task(broadcast_state())
 
 
 @app.get("/")
