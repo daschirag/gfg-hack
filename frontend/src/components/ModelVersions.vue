@@ -96,7 +96,9 @@ const fetchVersions = async () => {
   try {
     const res = await fetch(`${API_URL}/models/versions`)
     const data = await res.json()
-    if (data.versions) versions.value = data.versions
+    if (data.versions) {
+      versions.value = data.versions.sort((a, b) => b.privacy_epsilon - a.privacy_epsilon)
+    }
   } catch (e) {
     console.error(e)
   }

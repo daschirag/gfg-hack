@@ -1,7 +1,7 @@
 print("Initializing Fed-X Backend...") 
 
 import uvicorn
-from fastapi import FastAPI, File, UploadFile, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, UploadFile, HTTPException, WebSocket, WebSocketDisconnect, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 import sys
 import os
+import time
 import json
 import asyncio
 from typing import List
@@ -564,6 +565,66 @@ if not os.path.exists("static"):
     os.makedirs("static")
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
+
+@app.post("/feedback")
+async def submit_feedback(
+    file: UploadFile = File(...),
+    prediction: str = Form(...),
+    correct_label: str = Form(...),
+    heatmap_feedback: str = Form(...),
+    comments: str = Form(None)
+):
+    """
+    Submit manual feedback for a prediction.
+    """
+    try:
+        # 1. Create feedback directory
+        feedback_dir = Path("dataset/feedback_data")
+        feedback_dir.mkdir(parents=True, exist_ok=True)
+        
+        # 2. Save image
+        timestamp = int(time.time())
+        filename = f"{timestamp}_{correct_label.lower()}.png"
+        file_path = feedback_dir / filename
+        
+        contents = await file.read()
+        with open(file_path, "wb") as f:
+            f.write(contents)
+            
+        # 3. Save metadata
+        feedback_entry = {
+            "timestamp": timestamp,
+            "image_path": str(file_path),
+            "model_prediction": prediction,
+            "user_correction": correct_label,
+            "heatmap_feedback": heatmap_feedback,
+            "comments": comments,
+            "status": "pending_review"
+        }
+        
+        log_file = Path("feedback_log.json")
+        if log_file.exists():
+            with open(log_file, "r") as f:
+                logs = json.load(f)
+        else:
+            logs = []
+            
+        logs.append(feedback_entry)
+        
+        with open(log_file, "w") as f:
+            json.dump(logs, f, indent=2)
+            
+        print(f"✅ Feedback received: {correct_label} (Heatmap: {heatmap_feedback})")
+        
+        return {
+            "message": "Feedback received successfully. The model will be updated in the next training cycle.",
+            "status": "success"
+        }
+        
+    except Exception as e:
+        print(f"❌ Error saving feedback: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # --- Run Server ---
