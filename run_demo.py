@@ -2,23 +2,40 @@ import subprocess
 import time
 import sys
 import os
+import platform
+
 
 def main():
     print("\n" + "="*50)
     print("   🚀 FED-X SYSTEM LAUNCHER")
     print("="*50 + "\n")
 
-    # 1. Kill old processes (Linux/WSL specific)
+    # 1. Kill old processes (Cross-platform compatible)
     print("🧹 Cleaning up old ports...")
-    os.system("fuser -k 8081/tcp > /dev/null 2>&1")
-    os.system("fuser -k 5500/tcp > /dev/null 2>&1")
-    time.sleep(1) # Give OS time to release ports
+    
+    system = platform.system()
+    
+    if system == "Linux" or system == "Darwin":  # Linux or macOS
+        # Use fuser on Unix-like systems
+        os.system("fuser -k 8081/tcp > /dev/null 2>&1")
+        os.system("fuser -k 5500/tcp > /dev/null 2>&1")
+    elif system == "Windows":
+        # Use netstat and taskkill on Windows
+        try:
+            # Find and kill process on port 8081
+            os.system("for /f \"tokens=5\" %a in ('netstat -aon ^| find \":8081\" ^| find \"LISTENING\"') do taskkill /F /PID %a >nul 2>&1")
+            # Find and kill process on port 5500
+            os.system("for /f \"tokens=5\" %a in ('netstat -aon ^| find \":5500\" ^| find \"LISTENING\"') do taskkill /F /PID %a >nul 2>&1")
+        except:
+            print("   ⚠️  Could not clean up ports on Windows (may be in use)")
+    else:
+        print("   ⚠️  Unknown OS - skipping port cleanup")
+    
+    time.sleep(1)  # Give OS time to release ports
 
     # 2. Start Backend (API)
     print("⚙️  Starting Backend API (Port 8081)...")
     
-    # FIX: Run uvicorn as a python module using the current interpreter (sys.executable)
-    # This ensures it runs in the active environment without relying on 'uv' being in the subprocess PATH.
     backend = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8081"],
         stdout=sys.stdout, 
@@ -59,6 +76,7 @@ def main():
         backend.terminate()
         frontend.terminate()
         print("Goodbye.")
+
 
 if __name__ == "__main__":
     main()

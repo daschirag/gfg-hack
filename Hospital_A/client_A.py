@@ -14,18 +14,52 @@ from collections import OrderedDict
 from architecture import get_model
 from sklearn.metrics import f1_score 
 
+# Import Opacus for Differential Privacy
+from opacus import PrivacyEngine
+from opacus.validators import ModuleValidator
+
 # --- Configuration ---
 DEVICE = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+
+# Differential Privacy Configuration
+TARGET_EPSILON = 2.0      # Privacy budget (ε) - lower = more private
+TARGET_DELTA = 1e-5       # Probability of privacy breach (δ)
+MAX_GRAD_NORM = 1.0       # Gradient clipping threshold
+NOISE_MULTIPLIER = 1.1    # Noise scale for DP
+
+print(f"\n{'='*70}")
+print(f"🏥 CLIENT A (Hospital A) - Initializing")
+print(f"{'='*70}")
+print(f"Privacy Budget: ε={TARGET_EPSILON}, δ={TARGET_DELTA}")
+print(f"Gradient Clipping: {MAX_GRAD_NORM}")
+print(f"Noise Multiplier: {NOISE_MULTIPLIER}")
+print(f"{'='*70}\n")
+
+
+def calculate_privacy_spent(epsilon, delta, steps):
+    """Calculate cumulative privacy budget spent"""
+    privacy_spent = {
+        "epsilon": epsilon,
+        "delta": delta,
+        "steps": steps,
+        "risk_level": "LOW" if epsilon < 3 else "MEDIUM" if epsilon < 6 else "HIGH"
+    }
+    return privacy_spent
+
 
 def load_data(client_id: str):
     """Load training, validation, and test data."""
     data_dir = os.path.join("dataset", client_id)
 
     transform = transforms.Compose([
-        transforms.Grayscale(num_output_channels=1), 
-        transforms.ToTensor(), 
+        transforms.Grayscale(num_output_channels=1),
+        transforms.ToTensor(),
     ])
     
+    if not os.path.exists(data_dir):
+        print(f"ERROR: Dataset not found at {data_dir}.")
+        sys.exit(1)
+
     train_dataset = datasets.ImageFolder(os.path.join(data_dir, "train"), transform=transform)
     val_dataset = datasets.ImageFolder(os.path.join(data_dir, "val"), transform=transform)
     test_dataset = datasets.ImageFolder(os.path.join(data_dir, "test"), transform=transform)
@@ -36,22 +70,52 @@ def load_data(client_id: str):
     
     return train_loader, val_loader, test_loader
 
+
+# Load data
+trainloader, valloader, testloader = load_data("Hospital_A")
+
 # --- Model Components ---
 net = get_model().to(DEVICE)
+
+# Fix BatchNorm for Opacus BEFORE wrapping
+net = ModuleValidator.fix(net)
+ModuleValidator.validate(net, strict=False)
+print("✅ Model fixed for Opacus compatibility (BatchNorm → GroupNorm)")
+
 criterion = torch.nn.CrossEntropyLoss()
 optimizer = torch.optim.Adam(net.parameters(), lr=0.001)
 
+# Attach Privacy Engine
+privacy_engine = PrivacyEngine()
+
+net, optimizer, trainloader = privacy_engine.make_private(
+    module=net,
+    optimizer=optimizer,
+    data_loader=trainloader,
+    noise_multiplier=NOISE_MULTIPLIER,
+    max_grad_norm=MAX_GRAD_NORM,
+)
+
+print(f"✅ Differential Privacy enabled with Opacus")
+print(f"   Target: ε={TARGET_EPSILON}, δ={TARGET_DELTA}\n")
+
+
 def set_parameters(net, parameters):
-    params_dict = zip(net.state_dict().keys(), parameters)
+    """Sets model weights from server."""
+    params_dict = zip(net._module.state_dict().keys(), parameters)
     state_dict = OrderedDict({k: torch.tensor(v) for k, v in params_dict})
-    net.load_state_dict(state_dict, strict=True)
+    net._module.load_state_dict(state_dict, strict=True)
+
 
 def get_parameters(net):
-    return [val.cpu().numpy() for _, val in net.state_dict().items()]
+    """Returns model weights to send to server."""
+    return [val.cpu().numpy() for _, val in net._module.state_dict().items()]
+
 
 def train(net, trainloader, optimizer, epochs: int):
+    """Train with Differential Privacy."""
     net.train()
-    for _ in range(epochs):
+    for epoch in range(epochs):
         for inputs, labels in trainloader:
             inputs, labels = inputs.to(DEVICE), labels.to(DEVICE)
             optimizer.zero_grad()
@@ -59,6 +123,11 @@ def train(net, trainloader, optimizer, epochs: int):
             loss = criterion(outputs, labels)
             loss.backward()
             optimizer.step()
+    
+    # Calculate actual privacy spent
+    epsilon = privacy_engine.get_epsilon(delta=TARGET_DELTA)
+    print(f"   [Client A] Privacy spent: ε={epsilon:.2f} (target: {TARGET_EPSILON}, δ={TARGET_DELTA})")
+
 
 def test_step(net, loader):
     """Evaluate model and return loss, accuracy, and F1 score."""
@@ -84,6 +153,7 @@ def test_step(net, loader):
     
     return loss / len(loader), accuracy, f1
 
+
 # --- Flower Client ---
 class PneumoniaClient(fl.client.NumPyClient):
     def get_parameters(self, config):
@@ -91,25 +161,50 @@ class PneumoniaClient(fl.client.NumPyClient):
 
     def fit(self, parameters, config):
         set_parameters(net, parameters)
+        print(f"\n🔄 [Client A] Starting local training (10 epochs)...")
         train(net, trainloader, optimizer, epochs=10) 
         return get_parameters(net), len(trainloader.dataset), {}
 
     def evaluate(self, parameters, config):
         set_parameters(net, parameters)
         
-        # 1. Evaluate on VALIDATION set
+        # Evaluate on validation and test sets
         val_loss, val_acc, val_f1 = test_step(net, valloader)
-        
-        # 2. Evaluate on TEST set
         test_loss, test_acc, test_f1 = test_step(net, testloader)
         
-        return val_loss, len(valloader.dataset), {
-            "val_accuracy": val_acc,
-            "test_accuracy": test_acc,
-            "val_f1": val_f1,
-            "test_f1": test_f1
+        # Calculate privacy spent
+        total_steps = len(trainloader) * config.get("epochs", 10)
+        current_epsilon = privacy_engine.get_epsilon(delta=TARGET_DELTA)
+        privacy_info = calculate_privacy_spent(
+            epsilon=current_epsilon,
+            delta=TARGET_DELTA,
+            steps=total_steps
+        )
+        
+        print(f"\n{'='*70}")
+        print(f"[CLIENT A EVAL] Privacy Budget Status:")
+        print(f"   ε (epsilon): {privacy_info['epsilon']:.2f}")
+        print(f"   δ (delta): {privacy_info['delta']:.2e}")
+        print(f"   Risk Level: {privacy_info['risk_level']}")
+        print(f"{'='*70}")
+        print(f"   Val Acc: {val_acc:.4f}, Test Acc: {test_acc:.4f}, F1: {test_f1:.4f}")
+        print(f"{'='*70}\n")
+        
+        return float(test_loss), len(testloader.dataset), {
+            "val_accuracy": float(val_acc),
+            "test_accuracy": float(test_acc),
+            "val_f1": float(val_f1),
+            "test_f1": float(test_f1),
+            # Privacy tracking
+            "privacy_epsilon": float(privacy_info['epsilon']),
+            "privacy_delta": float(privacy_info['delta']),
+            "privacy_risk": privacy_info['risk_level']
         }
 
+
 if __name__ == "__main__":
-    trainloader, valloader, testloader = load_data("Hospital_A")
-    fl.client.start_client(server_address="127.0.0.1:8080", client=PneumoniaClient().to_client())
+    print("🔌 Connecting to FL server at 127.0.0.1:8080...\n")
+    fl.client.start_client(
+        server_address="127.0.0.1:8080", 
+        client=PneumoniaClient().to_client()
+    )

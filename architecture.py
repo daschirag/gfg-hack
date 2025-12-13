@@ -39,23 +39,23 @@ class Net(nn.Module):
         x = F.relu(x)
         x = self.pool(x)
         
-        # Block 2
+        
         x = self.conv2(x)
         x = self.bn2(x)
         x = F.relu(x)
         x = self.pool(x)
         
-        # Block 3
+        
         x = self.conv3(x)
         x = self.bn3(x)
         x = F.relu(x)
         x = self.pool(x)
         
-        # Classification Head
-        x = x.view(-1, 128 * 3 * 3) # Flatten
+       
+        x = x.view(-1, 128 * 3 * 3) 
         
         x = F.relu(self.fc1(x))
-        x = self.dropout(x) # Drop neurons to prevent memorization
+        x = self.dropout(x) 
         x = self.fc2(x)
         return x
 

@@ -4,6 +4,7 @@ import uvicorn
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 import subprocess
 from pathlib import Path
 import sys
@@ -15,6 +16,10 @@ from torchvision import transforms
 from PIL import Image
 import io
 from architecture import get_model
+from collections import OrderedDict
+from opacus.validators import ModuleValidator
+from heatmap_generator import generate_gradcam_heatmap, save_heatmap
+
 
 # --- Configuration ---
 METRICS_FILE = "fl_metrics.json"
@@ -25,7 +30,11 @@ CLIENT_B_SCRIPT = "Hospital_B/client_B.py"
 DEVICE = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 DASHBOARD_PATH = Path(__file__).parent / "index.html" 
 
-app = FastAPI(title="Fed-X API")
+print(f"✅ Device: {DEVICE}")
+print(f"✅ Model file: {MODEL_FILE}")
+print(f"✅ Metrics file: {METRICS_FILE}")
+
+app = FastAPI(title="Fed-X API", version="1.0")
 
 # Enable CORS
 app.add_middleware(
@@ -38,113 +47,404 @@ app.add_middleware(
 
 training_processes = []
 
+
 @app.get("/")
 def health_check():
-    return {"status": "online", "system": "Fed-X Orchestrator"}
+    """Health check endpoint"""
+    model_exists = os.path.exists(MODEL_FILE)
+    model_size = os.path.getsize(MODEL_FILE) / (1024 * 1024) if model_exists else 0
+    
+    return {
+        "status": "online", 
+        "system": "Fed-X Orchestrator",
+        "device": str(DEVICE),
+        "model_trained": model_exists,
+        "model_size_mb": round(model_size, 2) if model_exists else 0
+    }
+
 
 @app.get("/dashboard", include_in_schema=False)
 async def dashboard_ui():
     """Serves the main dashboard HTML page."""
     if not DASHBOARD_PATH.exists():
-        # Fallback to a simple HTML error if the file is missing
         return HTMLResponse(
             content="""
-            <body style="background: #1f2937; color: white; padding: 2rem;">
-                <h1>404 Not Found</h1>
-                <p>The <code>index.html</code> dashboard file is missing. 
-                Please ensure it is in the same directory as <code>app.py</code>.</p>
-                <a href="/api/health" style="color: #60a5fa;">Check API Health</a>
+            <body style="background: #1f2937; color: white; padding: 2rem; font-family: monospace;">
+                <h1>🔴 404 Not Found</h1>
+                <p>The <code>index.html</code> dashboard file is missing.</p>
+                <p>Please ensure it is in the same directory as <code>api.py</code>.</p>
+                <hr style="border-color: #374151; margin: 2rem 0;">
+                <a href="/" style="color: #60a5fa; text-decoration: none;">
+                    ← Check API Health
+                </a>
             </body>
             """,
             status_code=404
         )
-    # Correctly use FileResponse to serve the static HTML content
     return FileResponse(DASHBOARD_PATH, media_type="text/html")
+
 
 @app.post("/train/start")
 def start_training():
+    """Start federated learning training process"""
     global training_processes
+    
+    # Stop any existing processes
     if training_processes:
+        print("⚠️  Stopping existing training processes...")
         stop_training()
     
+    # Clean up old metrics
     if os.path.exists(METRICS_FILE):
         os.remove(METRICS_FILE)
+        print(f"🧹 Deleted old metrics: {METRICS_FILE}")
+    
+    try:
+        # Launch Server (without capturing output)
+        print("\n" + "="*70)
+        print("🚀 Launching Server Process...")
+        p_server = subprocess.Popen([sys.executable, SERVER_SCRIPT])
+        training_processes.append(p_server)
+        print(f"✅ Server PID: {p_server.pid}")
+        
+        # Launch Client A (without capturing output)
+        print("🏥 Launching Client A (Hospital_A)...")
+        p_a = subprocess.Popen([sys.executable, CLIENT_A_SCRIPT])
+        training_processes.append(p_a)
+        print(f"✅ Client A PID: {p_a.pid}")
+        
+        # Launch Client B (without capturing output)
+        print("🏥 Launching Client B (Hospital_B)...")
+        p_b = subprocess.Popen([sys.executable, CLIENT_B_SCRIPT])
+        training_processes.append(p_b)
+        print(f"✅ Client B PID: {p_b.pid}")
+        print("="*70 + "\n")
+        
+        return {
+            "message": "Federated Protocol Initialized", 
+            "server_pid": p_server.pid,
+            "client_a_pid": p_a.pid,
+            "client_b_pid": p_b.pid,
+            "total_processes": len(training_processes)
+        }
+        
+    except Exception as e:
+        print(f"❌ Failed to start training: {e}")
+        stop_training()
+        raise HTTPException(status_code=500, detail=f"Failed to start training: {str(e)}")
 
-    print("Launching Server Process...")
-    p_server = subprocess.Popen([sys.executable, SERVER_SCRIPT])
-    training_processes.append(p_server)
-    
-    print("Launching Client A...")
-    p_a = subprocess.Popen([sys.executable, CLIENT_A_SCRIPT])
-    training_processes.append(p_a)
-    
-    print("Launching Client B...")
-    p_b = subprocess.Popen([sys.executable, CLIENT_B_SCRIPT])
-    training_processes.append(p_b)
-    
-    return {"message": "Federated Protocol Initialized", "pid_server": p_server.pid}
 
 @app.post("/train/stop")
 def stop_training():
+    """Stop all federated learning processes"""
     global training_processes
+    
+    if not training_processes:
+        return {"message": "No active training processes"}
+    
+    stopped_count = 0
     for p in training_processes:
-        p.terminate()
+        try:
+            p.terminate()
+            p.wait(timeout=5)
+            stopped_count += 1
+        except subprocess.TimeoutExpired:
+            p.kill()  # Force kill if doesn't terminate
+            stopped_count += 1
+        except Exception as e:
+            print(f"⚠️  Error stopping process {p.pid}: {e}")
+    
     training_processes = []
-    return {"message": "Protocol Terminated"}
+    print(f"🛑 Stopped {stopped_count} training process(es)")
+    
+    return {
+        "message": "Protocol Terminated", 
+        "processes_stopped": stopped_count
+    }
+
 
 @app.get("/metrics")
 def get_metrics():
+    """Get current training metrics"""
     if not os.path.exists(METRICS_FILE):
-        return []
+        return JSONResponse(content=[], status_code=200)
+    
     try:
+        # Check if file is empty
         if os.path.getsize(METRICS_FILE) == 0:
-            return []
+            return JSONResponse(content=[], status_code=200)
+        
         with open(METRICS_FILE, 'r') as f:
             data = json.load(f)
-        return data
-    except Exception:
-        return []
+        
+        # Ensure data is a list
+        if not isinstance(data, list):
+            return JSONResponse(content=[], status_code=200)
+        
+        return JSONResponse(content=data, status_code=200)
+        
+    except json.JSONDecodeError:
+        print("⚠️  Metrics file contains invalid JSON")
+        return JSONResponse(content=[], status_code=200)
+    except Exception as e:
+        print(f"⚠️  Error reading metrics: {e}")
+        return JSONResponse(content=[], status_code=200)
+
+
+@app.get("/training/status")
+def get_training_status():
+    """Get current training status"""
+    active_processes = [p for p in training_processes if p.poll() is None]
+    
+    return {
+        "is_training": len(active_processes) > 0,
+        "active_processes": len(active_processes),
+        "total_processes": len(training_processes),
+        "model_exists": os.path.exists(MODEL_FILE),
+        "metrics_exist": os.path.exists(METRICS_FILE)
+    }
+
 
 @app.post("/predict")
 async def predict_image(file: UploadFile = File(...)):
+    """
+    Predict pneumonia from chest X-ray image.
+    
+    Args:
+        file: Uploaded image file (JPEG/PNG/BMP)
+    
+    Returns:
+        JSON with prediction, confidence, and probabilities
+    """
+    
+    # 1. Check if model exists
     if not os.path.exists(MODEL_FILE):
-        raise HTTPException(status_code=400, detail="Model not trained yet.")
-
-    contents = await file.read()
-    image = Image.open(io.BytesIO(contents))
+        raise HTTPException(
+            status_code=400, 
+            detail="Model not trained yet. Please complete training in the Network Ops tab first."
+        )
     
-    transform = transforms.Compose([
-        transforms.Grayscale(num_output_channels=1),
-        transforms.Resize((28, 28)),
-        transforms.ToTensor()
-    ])
+    # 2. Validate model file size
+    model_size_mb = os.path.getsize(MODEL_FILE) / (1024 * 1024)
+    if model_size_mb < 1.0:
+        print(f"⚠️  WARNING: Model file is only {model_size_mb:.2f} MB - may be untrained")
     
-    img_t = transform(image).unsqueeze(0).to(DEVICE)
-    
-    model = get_model().to(DEVICE)
     try:
-        model.load_state_dict(torch.load(MODEL_FILE, map_location=DEVICE))
-    except:
-        model.load_state_dict(torch.load(MODEL_FILE, map_location=torch.device('cpu')))
+        # 3. Read and validate image
+        contents = await file.read()
         
-    model.eval()
-    
-    with torch.no_grad():
-        outputs = model(img_t)
-        probs = F.softmax(outputs, dim=1)
+        try:
+            image = Image.open(io.BytesIO(contents))
+        except Exception as img_error:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid image file. Please upload a valid JPEG/PNG image. Error: {str(img_error)}"
+            )
         
-    normal_prob = probs[0][0].item()
-    pneumonia_prob = probs[0][1].item()
-    
-    prediction = "PNEUMONIA" if pneumonia_prob > normal_prob else "NORMAL"
-    confidence = max(normal_prob, pneumonia_prob)
-    
-    return {
-        "diagnosis": prediction,
-        "confidence": confidence,
-        "probabilities": {
-            "Normal": normal_prob,
-            "Pneumonia": pneumonia_prob
-        }
-    }
+        # 4. Convert to grayscale if needed
+        if image.mode not in ['L', 'RGB']:
+            image = image.convert('RGB')
+        
+        # 5. Apply preprocessing (same as training)
+        transform = transforms.Compose([
+            transforms.Grayscale(num_output_channels=1),
+            transforms.Resize((28, 28)),
+            transforms.ToTensor()
+        ])
+        
+        img_t = transform(image).unsqueeze(0).to(DEVICE)
+        
+        # 6. Load model with correct architecture (BatchNorm → GroupNorm)
+        model = get_model()
+        model = ModuleValidator.fix(model)  # Apply same fix as training
+        model = model.to(DEVICE)
+        model.eval()
+        
+        print(f"✅ Model architecture prepared (device: {DEVICE})")
+        
+        # 7. Load trained weights
+        try:
+            state_dict = torch.load(MODEL_FILE, map_location=DEVICE)
+            model.load_state_dict(state_dict, strict=True)
+            print(f"✅ Model weights loaded successfully")
+        except RuntimeError as load_error:
+            print(f"❌ Failed to load model: {load_error}")
+            raise HTTPException(
+                status_code=500, 
+                detail=f"Model loading failed. The model may be corrupted or incompatible. Please retrain. Error: {str(load_error)}"
+            )
+        
+        # 8. Run inference with safety checks
+        with torch.no_grad():
+            outputs = model(img_t)
+            
+            # Debug: Print raw outputs
+            print(f"🔍 Raw model outputs: {outputs[0].tolist()}")
+            
+            # Apply softmax to get probabilities
+            probabilities = F.softmax(outputs, dim=1)
+            
+            # Debug: Print probabilities
+            print(f"🔍 Softmax probabilities: {probabilities[0].tolist()}")
+            
+            # Get prediction and confidence
+            confidence, predicted = torch.max(probabilities, 1)
 
+        # 9. Map prediction to class name
+        class_names = ["NORMAL", "PNEUMONIA"]
+        prediction = class_names[predicted.item()]
+
+        # Extract individual probabilities
+        normal_prob = probabilities[0][0].item()
+        pneumonia_prob = probabilities[0][1].item()
+
+        # Clamp values to [0, 1] range for safety
+        normal_prob = max(0.0, min(1.0, normal_prob))
+        pneumonia_prob = max(0.0, min(1.0, pneumonia_prob))
+        confidence_score = max(0.0, min(1.0, confidence.item()))
+
+        print(f"📊 Prediction: {prediction}")
+        print(f"   Confidence: {confidence_score*100:.2f}%")
+        print(f"   Normal: {normal_prob*100:.2f}% | Pneumonia: {pneumonia_prob*100:.2f}%")
+
+        return {
+            "prediction": prediction,
+            "confidence": round(confidence_score * 100, 2),
+            "probabilities": {
+                "normal": round(normal_prob * 100, 2),
+                "pneumonia": round(pneumonia_prob * 100, 2)
+            },
+            "model_size_mb": round(model_size_mb, 2),
+            "device": str(DEVICE)
+        }
+        
+    except HTTPException:
+        raise  # Re-raise HTTP exceptions as-is
+    except Exception as e:
+        print(f"❌ Unexpected error during prediction: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Prediction failed: {str(e)}"
+        )
+
+
+@app.post("/predict/explain")
+async def predict_with_explanation(file: UploadFile = File(...)):
+    """
+    Predict pneumonia AND generate explainability heatmap.
+    Shows WHERE in the X-ray the model is looking.
+    
+    Args:
+        file: Uploaded X-ray image
+    
+    Returns:
+        Prediction + confidence + heatmap URL
+    """
+    
+    if not os.path.exists(MODEL_FILE):
+        raise HTTPException(
+            status_code=400, 
+            detail="Model not trained yet. Please complete training first."
+        )
+    
+    try:
+        # 1. Read and preprocess image
+        contents = await file.read()
+        image = Image.open(io.BytesIO(contents))
+        
+        # Apply same preprocessing as training
+        transform = transforms.Compose([
+            transforms.Grayscale(num_output_channels=1),
+            transforms.Resize((28, 28)),
+            transforms.ToTensor()
+        ])
+        
+        img_t = transform(image).unsqueeze(0).to(DEVICE)
+        
+        # 2. Load model with correct architecture
+        model = get_model()
+        model = ModuleValidator.fix(model)
+        model = model.to(DEVICE)
+        model.eval()
+        
+        # 3. Load trained weights
+        state_dict = torch.load(MODEL_FILE, map_location=DEVICE)
+        model.load_state_dict(state_dict, strict=True)
+        
+        # 4. Generate Grad-CAM heatmap
+        print("🔍 Generating Grad-CAM heatmap...")
+        heatmap_data = generate_gradcam_heatmap(model, img_t)
+        
+        # 5. Save heatmap
+        heatmap_path = save_heatmap(heatmap_data, "static/heatmap_latest.png")
+        print(f"✅ Heatmap saved to {heatmap_path}")
+        
+        # 6. Get prediction details
+        prediction = heatmap_data["prediction"]
+        confidence = heatmap_data["confidence"]
+        class_names = ["NORMAL", "PNEUMONIA"]
+        
+        # 7. Get probabilities from model
+        with torch.no_grad():
+            outputs = model(img_t)
+            probabilities = F.softmax(outputs, dim=1)
+            normal_prob = probabilities[0][0].item()
+            pneumonia_prob = probabilities[0][1].item()
+        
+        # Clamp values
+        normal_prob = max(0.0, min(1.0, normal_prob))
+        pneumonia_prob = max(0.0, min(1.0, pneumonia_prob))
+        confidence = max(0.0, min(1.0, confidence))
+        
+        print(f"📊 Prediction: {class_names[prediction]} ({confidence*100:.2f}%)")
+        
+        return {
+            "prediction": class_names[prediction],
+            "confidence": round(confidence * 100, 2),
+            "probabilities": {
+                "normal": round(normal_prob * 100, 2),
+                "pneumonia": round(pneumonia_prob * 100, 2)
+            },
+            "heatmap_url": "/static/heatmap_latest.png",
+            "explainability": "Heatmap shows areas the AI focused on for diagnosis"
+        }
+        
+    except Exception as e:
+        print(f"❌ Error generating explanation: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to generate explanation: {str(e)}"
+        )
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Clean up processes on API shutdown"""
+    print("\n🛑 Shutting down API - cleaning up training processes...")
+    stop_training()
+    print("✅ Cleanup complete")
+
+
+# Mount static directory for serving heatmap images
+if not os.path.exists("static"):
+    os.makedirs("static")
+
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+
+# --- Run Server ---
+if __name__ == "__main__":
+    print("\n" + "="*70)
+    print("🚀 Starting Fed-X API Server")
+    print("="*70)
+    print(f"Dashboard:  http://localhost:5500/dashboard")
+    print(f"API Docs:   http://localhost:5500/docs")
+    print(f"Health:     http://localhost:5500/")
+    print("="*70 + "\n")
+    
+    uvicorn.run(
+        app, 
+        host="0.0.0.0", 
+        port=5500,
+        log_level="info"
+    )
