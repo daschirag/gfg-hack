@@ -45,7 +45,7 @@ def main():
     # 3. Start Frontend (Web Server)
     print("🖥️  Hosting Frontend Dashboard (Port 5500)...")
     frontend = subprocess.Popen(
-        [sys.executable, "-m", "http.server", "5500"],
+        [sys.executable, "-m", "http.server", "5500", "--directory", "frontend/dist"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE
     )
@@ -57,7 +57,7 @@ def main():
     print("\n" + "="*50)
     print("✅ SYSTEM ONLINE")
     print("="*50)
-    print("\n👉 OPEN THIS LINK IN CHROME/EDGE:  http://localhost:5500/index.html\n")
+    print("\n👉 OPEN THIS LINK IN CHROME/EDGE:  http://localhost:5500/\n")
     print("(Press Ctrl+C in this terminal to stop everything)")
 
     # 5. Keep alive
