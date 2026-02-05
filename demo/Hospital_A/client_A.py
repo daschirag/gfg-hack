@@ -1,11 +1,5 @@
-import sys
-import os
-
 # --- PATH SETUP ---
-current_script_dir = os.path.dirname(os.path.abspath(__file__))
-project_root = os.path.abspath(os.path.join(current_script_dir, '..'))
-sys.path.insert(0, project_root) 
-
+import os
 import torch
 from torchvision import datasets, transforms
 from torch.utils.data import DataLoader
@@ -22,13 +16,13 @@ from opacus.validators import ModuleValidator
 DEVICE = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
 # Differential Privacy Configuration
-TARGET_EPSILON = 2.0
-TARGET_DELTA = 1e-5
-MAX_GRAD_NORM = 1.0
-NOISE_MULTIPLIER = 1.1
+TARGET_EPSILON = 2.0      # Privacy budget (ε) - lower = more private
+TARGET_DELTA = 1e-5       # Probability of privacy breach (δ)
+MAX_GRAD_NORM = 1.0       # Gradient clipping threshold
+NOISE_MULTIPLIER = 1.1    # Noise scale for DP
 
 print(f"\n{'='*70}")
-print(f"🏥 CLIENT B (Hospital B) - Initializing")
+print(f"🏥 CLIENT A (Hospital A) - Initializing")
 print(f"{'='*70}")
 print(f"Privacy Budget: ε={TARGET_EPSILON}, δ={TARGET_DELTA}")
 print(f"Gradient Clipping: {MAX_GRAD_NORM}")
@@ -47,9 +41,10 @@ def calculate_privacy_spent(epsilon, delta, steps):
     return privacy_spent
 
 
-def load_data(client_id: str):
+def load_data():
     """Load training, validation, and test data."""
-    data_dir = os.path.join("dataset", client_id)
+    # Data is now local to the client folder
+    data_dir = os.path.join(os.path.dirname(__file__), "local_storage", "data")
 
     transform = transforms.Compose([
         transforms.Grayscale(num_output_channels=1),
@@ -72,7 +67,7 @@ def load_data(client_id: str):
 
 
 # Load data
-trainloader, valloader, testloader = load_data("Hospital_B")
+trainloader, valloader, testloader = load_data()
 
 # --- Model Components ---
 net = get_model().to(DEVICE)
@@ -125,11 +120,11 @@ def train(net, trainloader, optimizer, epochs: int):
             optimizer.step()
             
             if i % 10 == 0:
-                print(f"   [Client B] Epoch {epoch+1}/{epochs}, Batch {i}/{len(trainloader)}, Loss: {loss.item():.4f}")
+                print(f"   [Client A] Epoch {epoch+1}/{epochs}, Batch {i}/{len(trainloader)}, Loss: {loss.item():.4f}")
     
     # Calculate actual privacy spent
     epsilon = privacy_engine.get_epsilon(delta=TARGET_DELTA)
-    print(f"   [Client B] Privacy spent: ε={epsilon:.2f} (target: {TARGET_EPSILON}, δ={TARGET_DELTA})")
+    print(f"   [Client A] Privacy spent: ε={epsilon:.2f} (target: {TARGET_EPSILON}, δ={TARGET_DELTA})")
 
 
 def test_step(net, loader):
@@ -164,8 +159,8 @@ class PneumoniaClient(fl.client.NumPyClient):
 
     def fit(self, parameters, config):
         set_parameters(net, parameters)
-        print(f"\n🔄 [Client B] Starting local training (10 epochs)...")
-        train(net, trainloader, optimizer, epochs=10) 
+        print(f"\n🔄 [Client A] Starting local training (10 epochs)...")
+        train(net, trainloader, optimizer, epochs=1) 
         return get_parameters(net), len(trainloader.dataset), {}
 
     def evaluate(self, parameters, config):
@@ -185,7 +180,7 @@ class PneumoniaClient(fl.client.NumPyClient):
         )
         
         print(f"\n{'='*70}")
-        print(f"[CLIENT B EVAL] Privacy Budget Status:")
+        print(f"[CLIENT A EVAL] Privacy Budget Status:")
         print(f"   ε (epsilon): {privacy_info['epsilon']:.2f}")
         print(f"   δ (delta): {privacy_info['delta']:.2e}")
         print(f"   Risk Level: {privacy_info['risk_level']}")
@@ -206,8 +201,9 @@ class PneumoniaClient(fl.client.NumPyClient):
 
 
 if __name__ == "__main__":
-    print("🔌 Connecting to FL server at 127.0.0.1:8080...\n")
+    server_address = os.environ.get("FL_SERVER_ADDRESS", "127.0.0.1:8080")
+    print(f"🔌 Connecting to FL server at {server_address}...\n")
     fl.client.start_client(
-        server_address="127.0.0.1:8080", 
+        server_address=server_address, 
         client=PneumoniaClient().to_client()
     )

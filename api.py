@@ -25,19 +25,27 @@ from heatmap_generator import generate_gradcam_heatmap, save_heatmap
 
 
 # --- Configuration ---
-METRICS_FILE = "fl_metrics.json"
-MODEL_FILE = "global_model.pth"
-SERVER_SCRIPT = "server.py"
-CLIENT_A_SCRIPT = "Hospital_A/client_A.py"
-CLIENT_B_SCRIPT = "Hospital_B/client_B.py"
+from pydantic import BaseModel
+
+# --- Configuration ---
+# --- Configuration ---
+METRICS_FILE = "Central_Server/fl_metrics.json"
+MODEL_FILE = "Central_Server/global_model.pth"
+SERVER_SCRIPT = "Central_Server/server.py"
+CLIENT_SCRIPT = "Client/client.py"
 DEVICE = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-DASHBOARD_PATH = Path(__file__).parent / "index.html" 
+ADMIN_DASHBOARD_PATH = Path("frontend/admin.html")
+# Client dashboard is now served by the Client node, but we keep this as a fallback or for simple deploy
+CLIENT_DASHBOARD_PATH = Path("frontend/client.html")
 
 print(f"✅ Device: {DEVICE}")
 print(f"✅ Model file: {MODEL_FILE}")
 print(f"✅ Metrics file: {METRICS_FILE}")
 
 app = FastAPI(title="Fed-X API", version="1.0")
+
+# Mount frontend assets
+app.mount("/assets", StaticFiles(directory="frontend/assets"), name="assets")
 
 # Enable CORS
 app.add_middleware(
@@ -47,10 +55,57 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# ...
+
+# Later in the file
+@app.get("/client_dashboard", include_in_schema=False)
+async def client_dashboard():
+    """Serves the Client/Doctor dashboard."""
+    if not CLIENT_DASHBOARD_PATH.exists():
+        return HTMLResponse(content=f"<h1>Client Dashboard Not Found</h1><p>Expected at {CLIENT_DASHBOARD_PATH}</p>", status_code=404)
+    return FileResponse(CLIENT_DASHBOARD_PATH, media_type="text/html")
+
+@app.get("/admin_dashboard", include_in_schema=False)
+async def admin_dashboard():
+    """Serves the Admin dashboard."""
+    if not ADMIN_DASHBOARD_PATH.exists():
+        return HTMLResponse(content=f"<h1>Admin Dashboard Not Found</h1><p>Expected at {ADMIN_DASHBOARD_PATH}</p>", status_code=404)
+    return FileResponse(ADMIN_DASHBOARD_PATH, media_type="text/html")
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+    role: str
+
+@app.post("/auth/login")
+def login(request: LoginRequest):
+    """Simple authentication endpoint"""
+    if request.role == 'admin':
+        if request.username == 'admin' and request.password == 'admin123':
+            return {"token": "admin_secret_token", "role": "admin", "status": "authenticated"}
+    elif request.role == 'doctor':
+        if request.username == 'doctor' and request.password == 'fedx2025':
+             return {"token": "doctor_secret_token", "role": "doctor", "status": "authenticated"}
+    
+    raise HTTPException(status_code=401, detail="Invalid Credentials")
 
 training_processes = []
+# ... (WebSocket Manager code remains here, implicitly, but we are just replacing the dashboard route block later)
 
-# --- WebSocket Connection Manager ---
+# ... (We need to be careful not to delete ConnectionManager if we blindly replace. 
+# The instruction says EndLine 146. Let's see what lines 28-146 cover.)
+# Lines 28-39 are Config.
+# Lines 40-49 are App setup.
+# Lines 51-146 contain ConnectionManager, WebSocket, broadcast_state, health_check, dashboard_ui.
+# I want to KEEP ConnectionManager and others, just CHANGE dashboard_ui and Config.
+
+# BETTER PLAN:
+# 1. Replace Config block (lines 28-35).
+# 2. Replace dashboard_ui block (lines 127-146) with client/admin routes.
+# 3. Insert LoginRequest and /auth/login somewhere (maybe after app instantiation or before routes).
+
+
 class ConnectionManager:
     def __init__(self):
         self.active_connections: List[WebSocket] = []
@@ -123,26 +178,25 @@ def health_check():
         "model_size_mb": round(model_size, 2) if model_exists else 0
     }
 
-
-@app.get("/dashboard", include_in_schema=False)
-async def dashboard_ui():
-    """Serves the main dashboard HTML page."""
-    if not DASHBOARD_PATH.exists():
-        return HTMLResponse(
-            content="""
-            <body style="background: #1f2937; color: white; padding: 2rem; font-family: monospace;">
-                <h1>🔴 404 Not Found</h1>
-                <p>The <code>index.html</code> dashboard file is missing.</p>
-                <p>Please ensure it is in the same directory as <code>api.py</code>.</p>
-                <hr style="border-color: #374151; margin: 2rem 0;">
-                <a href="/" style="color: #60a5fa; text-decoration: none;">
-                    ← Check API Health
-                </a>
-            </body>
-            """,
-            status_code=404
-        )
-    return FileResponse(DASHBOARD_PATH, media_type="text/html")
+@app.get("/dashboard")
+async def dashboard_redirect():
+     return HTMLResponse(
+         """
+         <body style="background: #0f172a; color: white; font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh;">
+            <div style="text-align: center; background: #1e293b; padding: 3rem; border-radius: 1rem; border: 1px solid #334155;">
+                <h1 style="margin-bottom: 2rem;">Fed-X Secure Portal</h1>
+                <div style="display: flex; gap: 1rem;">
+                    <a href='/admin_dashboard' style="display: block; padding: 1rem 2rem; background: #7c3aed; color: white; text-decoration: none; border-radius: 0.5rem; font-weight: bold;">
+                        Admin Console (Server)
+                    </a>
+                </div>
+                <p style="margin-top: 1.5rem; color: #94a3b8; font-size: 0.9rem;">
+                    Note: Client Dashboard is served by the Client Node (Hospital A/B).
+                </p>
+            </div>
+         </body>
+         """
+     )
 
 
 @app.post("/train/start")
@@ -168,15 +222,25 @@ def start_training():
         training_processes.append(p_server)
         print(f"✅ Server PID: {p_server.pid}")
         
-        # Launch Client A (without capturing output)
+        # Launch Client A
         print("🏥 Launching Client A (Hospital_A)...")
-        p_a = subprocess.Popen([sys.executable, CLIENT_A_SCRIPT])
+        p_a = subprocess.Popen([
+            sys.executable, 
+            CLIENT_SCRIPT, 
+            "--client_id", "Hospital_A",
+            "--data_dir", "demo/Hospital_A/local_storage/data"
+        ])
         training_processes.append(p_a)
         print(f"✅ Client A PID: {p_a.pid}")
         
-        # Launch Client B (without capturing output)
+        # Launch Client B
         print("🏥 Launching Client B (Hospital_B)...")
-        p_b = subprocess.Popen([sys.executable, CLIENT_B_SCRIPT])
+        p_b = subprocess.Popen([
+            sys.executable, 
+            CLIENT_SCRIPT, 
+            "--client_id", "Hospital_B",
+            "--data_dir", "demo/Hospital_B/local_storage/data"
+        ])
         training_processes.append(p_b)
         print(f"✅ Client B PID: {p_b.pid}")
         print("="*70 + "\n")
@@ -480,6 +544,8 @@ async def predict_with_explanation(file: UploadFile = File(...)):
 @app.get("/models/versions")
 def list_model_versions():
     """List all available model versions with metadata"""
+    # Dynamically import helper from new location
+    sys.path.append(os.path.join(os.path.dirname(__file__), "Central_Server"))
     from server import get_version_history
     
     versions = get_version_history()
@@ -512,7 +578,7 @@ def list_model_versions():
 def rollback_to_version(version: int):
     """Rollback to a specific model version"""
     try:
-        version_file = os.path.join("model_versions", f"model_v{version}.pth")
+        version_file = os.path.join("Central_Server", "model_registry", f"model_v{version}.pth")
         
         if not os.path.exists(version_file):
             return {"error": f"Version {version} not found"}
@@ -541,7 +607,7 @@ def download_model_version(version: int):
     """Download a specific model version"""
     from fastapi.responses import FileResponse
     
-    version_file = os.path.join("model_versions", f"model_v{version}.pth")
+    version_file = os.path.join("Central_Server", "model_registry", f"model_v{version}.pth")
     
     if not os.path.exists(version_file):
         return {"error": f"Version {version} not found"}

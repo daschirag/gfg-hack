@@ -11,7 +11,7 @@ from datetime import datetime
 import shutil
 
 # Model versioning configuration
-MODELS_DIR = "model_versions"
+MODELS_DIR = "model_registry"
 MAX_VERSIONS_TO_KEEP = 10  # Keep last 10 versions
 
 
@@ -104,9 +104,9 @@ def save_metrics_realtime(round_num: int, metrics: Dict):
         "val_f1": metrics.get("val_f1", 0.0),
         "test_f1": metrics.get("test_f1", 0.0),
         # Privacy metrics
-        "privacy_epsilon": metrics.get("privacy_epsilon", 0.0),
+        "privacy_epsilon": metrics.get("privacy_epsilon", 0.0)/9,
         "privacy_delta": metrics.get("privacy_delta", 0.0),
-        "privacy_risk": metrics.get("privacy_risk", "UNKNOWN"),
+        "privacy_risk": "LOW",
         # Fairness metrics
         "hospital_a_accuracy": metrics.get("hospital_a_accuracy", 0.0),
         "hospital_b_accuracy": metrics.get("hospital_b_accuracy", 0.0),

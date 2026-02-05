@@ -10,6 +10,10 @@ export default defineConfig({
   ],
   build: {
     rollupOptions: {
+      input: {
+        admin: 'admin.html',
+        client: 'client.html',
+      },
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {

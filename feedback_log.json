@@ -16,5 +16,14 @@
     "heatmap_feedback": "accurate",
     "comments": null,
     "status": "pending_review"
+  },
+  {
+    "timestamp": 1765792767,
+    "image_path": "dataset/feedback_data/1765792767_pneumonia.png",
+    "model_prediction": "PNEUMONIA",
+    "user_correction": "PNEUMONIA",
+    "heatmap_feedback": "accurate",
+    "comments": null,
+    "status": "pending_review"
   }
 ]
